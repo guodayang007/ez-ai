@@ -1,0 +1,47 @@
+# 前端：FlowPilot 浏览器编排平台
+
+Vite + React 18 + TypeScript + react-router-dom，无 UI 组件库。视觉样式直接沿用 `design/prototype/index.html`（见 `src/styles.css`），接口约定见 `docs/api.md`。
+
+## 启动
+
+```bash
+cd frontend
+pnpm install
+pnpm dev          # http://localhost:5173
+```
+
+开发服务器把 `/api` 代理到 `http://127.0.0.1:8000`，请先按 `backend/README.md` 启动后端。后端未启动时页面会显示“无法连接服务器”的错误提示。
+
+```bash
+pnpm build        # tsc 类型检查 + 生产构建，输出到 dist/
+pnpm preview      # 本地预览构建结果（不带 /api 代理）
+```
+
+## 身份切换
+
+首版没有登录。右上角“管理员视图 / 用户视图”下拉切换当前用户（`admin` / `demo-user`），保存在 localStorage（`flowpilot.userId`），每个请求自动带 `X-User-Id` 头。用户视图下隐藏“总览”“编排管理”。
+
+## 目录
+
+```text
+src/
+  api/          类型定义（types.ts）、fetch 封装（client.ts：X-User-Id、错误解析）、接口函数（index.ts）
+  components/   布局与侧边栏、Modal、Toast、状态 tag、加载/空状态、时间格式化、useAsync
+  admin/        总览、设置
+  workflows/    编排列表、编排编辑器（步骤列表、步骤配置表单、JSON 编辑、检查/模拟/发布）
+  executions/   执行记录列表、执行详情（步骤时间线、截图、轮询、继续/取消）
+  user/         当前用户上下文、编排市场、积分流水、支付资料、执行输入选择
+```
+
+## 页面
+
+| 路由 | 页面 | 角色 |
+|---|---|---|
+| `/overview` | 总览 | 管理员 |
+| `/workflows` | 编排管理 | 管理员 |
+| `/workflows/:id` | 编排编辑 | 管理员 |
+| `/executions`、`/executions/:id` | 执行记录 / 详情 | 全部（普通用户只看自己的） |
+| `/catalog` | 编排市场 | 全部 |
+| `/points` | 积分流水（管理员可调整积分） | 全部 |
+| `/payment-profile` | 支付资料（账号 / 银行卡） | 全部 |
+| `/settings` | 设置（只读） | 全部 |

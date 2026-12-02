@@ -1,0 +1,13 @@
+# backend
+backend/.venv/
+backend/data/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+# frontend
+frontend/node_modules/
+frontend/dist/
+.DS_Store
+# 手动下载的浏览器
+backend/vendor/
+camoufox-*.zip

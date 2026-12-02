@@ -1,0 +1,30 @@
+[project]
+name = "ez-ai-backend"
+version = "0.2.0"
+description = "Browser payment workflow orchestration API"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.30,<1.0",
+    "pydantic>=2.9,<3.0",
+    "cryptography>=43",
+]
+
+[project.optional-dependencies]
+browser = ["camoufox[geoip]>=0.4.11"]
+
+[dependency-groups]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.6"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "ASYNC"]
+ignore = ["B008", "E501"]  # Depends 默认参数是 FastAPI 惯用法；行宽交给格式化
