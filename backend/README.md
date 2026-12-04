@@ -9,7 +9,7 @@ cd backend
 uv sync                                   # 基础依赖（Python ≥ 3.11，uv 会自动下载）
 uv sync --extra browser                   # 需要真实执行时安装 Camoufox
 uv run python -m camoufox fetch           # 下载 Camoufox 浏览器
-uv run uvicorn app.main:app --reload --port 8000
+uv run python -m app                      # http://127.0.0.1:1020（自动重载；加 --no-reload 关闭）
 ```
 
 首次启动会创建 `data/ez-ai.sqlite3`，预置用户 `admin`（管理员）与 `demo-user`（2480 积分），并导入 ChatGPT / Claude / Gemini 三个**草稿模板**。模板里的页面定位尚未在真实页面核实，发布前请用“模拟运行”逐步核对。
@@ -22,6 +22,8 @@ uv run uvicorn app.main:app --reload --port 8000
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
+| `EZ_AI_PORT` | `1020` | 后端端口，只能在 1020–1025 之间，超出范围启动即报错 |
+| `EZ_AI_HOST` | `0.0.0.0` | 后端监听地址。macOS 普通用户不能把 1024 以下端口绑定到 127.0.0.1；非本机请求一律返回 403 |
 | `EZ_AI_DATA_DIR` | `backend/data` | 数据库、截图（`artifacts/`）、浏览器配置（`profiles/`） |
 | `EZ_AI_HEADLESS` | `0` | 默认有界面，便于人工检查点时在浏览器窗口里处理验证码 |
 | `EZ_AI_STEP_TIMEOUT_MS` | `60000` | 默认步骤超时 |

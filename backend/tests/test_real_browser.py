@@ -92,7 +92,7 @@ def real_client(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "ARTIFACT_DIR", tmp_path / "artifacts")
     monkeypatch.setattr(config, "PROFILE_DIR", tmp_path / "profiles")
     monkeypatch.setattr(config, "HEADLESS", os.getenv("EZ_AI_HEADLESS", "1") == "1")
-    with TestClient(create_app(provider)) as c:
+    with TestClient(create_app(provider), client=("127.0.0.1", 50000)) as c:
         yield c
 
 

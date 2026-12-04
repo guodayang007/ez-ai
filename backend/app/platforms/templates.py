@@ -50,7 +50,20 @@ def _stripe_checkout(prefix: str, decline_retry_to: str) -> list[dict]:
 # ChatGPT 结账页（chatgpt.com/checkout/...）里的 Stripe Payment Element / Address Element
 CHATGPT_PAY_FRAME = "iframe[title='Secure payment input frame']"
 CHATGPT_ADDRESS_FRAME = "iframe[title*='address' i]"
-GET_PLUS = {"role": "button", "name": "Get Plus"}
+# 方案卡片上的 Plus 按钮：免费账号显示 “Get Plus”，Go 等低档方案显示 “Upgrade to Plus”
+GET_PLUS = {"css": ':is(button, a, [role=button]):has-text("Get Plus"), '
+                   ':is(button, a, [role=button]):has-text("Upgrade to Plus")'}
+SEE_ALL_PLANS = {"text": "See all plans"}
+CARD_FORM = {"placeholder": "1234 1234 1234 1234", "frame": CHATGPT_PAY_FRAME}
+# 账号已绑卡时（如 Go 升 Plus），点 Plus 后弹出 “Confirm plan changes”，显示已存卡和 “Change/更换” 按钮，
+# 直接 “Pay now” 会扣已存的卡，必须先点 “Change” 换成我们的卡
+CHANGE_CARD = {"css": ':is(button, [role=button]):text-is("Change"), :is(button, [role=button]):text-is("更换")'}
+# 换卡表单里可能先列出已存卡，需要再选“新卡”
+NEW_CARD = {"css": ':is(button, [role=button], [role=tab], label):text-matches("^(Card|New card|Add (a )?(new )?card|'
+                   'Use a (new|different) card|Add payment method|银行卡|新卡|添加(新)?(银行)?卡)$", "i")'}
+# 换卡后可能需要先保存，再回到确认弹窗付款
+SAVE_CARD = {"css": ':is(button, [role=button]):text-matches("^(Save|Update|Use this card|Save card|Confirm|保存|更新|确认)$", "i")'}
+PAY_BUTTON = {"css": ':is(button, [role=button]):text-matches("^(Subscribe|Pay now|订阅|立即支付|立即付款)$", "i")'}
 
 CHATGPT = {
     "name": "ChatGPT Plus 订阅（Session 登录）",
@@ -67,17 +80,36 @@ CHATGPT = {
              "condition": {"not": {"visible": {"role": "button", "name": "Log in"}}},
              "message": "Session 未生效：页面仍显示登录按钮"},
             {"id": "pricing", "type": "navigate", "name": "打开方案页", "url": "https://chatgpt.com/#pricing"},
+            # 弹窗先显示精简版方案卡片，底部 “See all plans” 才进入完整方案列表
+            {"id": "plans-entry", "type": "wait_for", "name": "等待方案弹窗", "timeout_ms": 30000,
+             "condition": {"any": [{"visible": SEE_ALL_PLANS}, {"visible": GET_PLUS}]}},
+            {"id": "see-all-check", "type": "branch", "name": "是否有“See all plans”",
+             "condition": {"visible": SEE_ALL_PLANS}, "then": "see-all", "else": "plans"},
+            {"id": "see-all", "type": "click", "name": "点击 See all plans", "target": SEE_ALL_PLANS},
             {"id": "plans", "type": "wait_for", "name": "等待方案列表", "timeout_ms": 30000,
-             "condition": {"any": [{"visible": GET_PLUS}, {"visible": {"role": "button", "name": "Get Pro"}},
+             "condition": {"any": [{"visible": GET_PLUS}, {"text": "Your current plan"},
+                                   {"visible": {"role": "button", "name": "Get Pro"}},
                                    {"visible": {"role": "button", "name": "Upgrade to Pro"}}]}},
+            {"id": "plans-shot", "type": "screenshot", "name": "保存方案列表截图"},
             {"id": "plan-check", "type": "assert", "name": "检查是否需要购买", "timeout_ms": 3000,
              "condition": {"visible": GET_PLUS},
-             "on_false": {"action": "finish"}, "message": "没有“Get Plus”按钮：当前已是 Plus 或更高方案，无需付款"},
+             "on_false": {"action": "finish"}, "message": "没有 Plus 购买按钮：当前已是 Plus 或更高方案，无需付款"},
             {"id": "upgrade", "type": "click", "name": "选择 Plus", "target": GET_PLUS},
+            # 两种结账形态：未绑卡 → 直接出现银行卡表单；已绑卡 → 确认弹窗里显示已存卡和 “Change”
             {"id": "checkout", "type": "wait_for", "name": "等待结账页", "timeout_ms": 45000,
-             "condition": {"visible": {"placeholder": "1234 1234 1234 1234", "frame": CHATGPT_PAY_FRAME}}},
-            {"id": "card", "type": "fill", "name": "填写卡号",
-             "target": {"placeholder": "1234 1234 1234 1234", "frame": CHATGPT_PAY_FRAME},
+             "condition": {"any": [{"visible": CARD_FORM}, {"visible": CHANGE_CARD}]}},
+            {"id": "saved-card-check", "type": "branch", "name": "是否已绑卡（显示 Change）",
+             "condition": {"visible": CHANGE_CARD}, "then": "saved-card-shot", "else": "card"},
+            {"id": "saved-card-shot", "type": "screenshot", "name": "保存已绑卡截图"},
+            {"id": "change-card", "type": "click", "name": "点击 Change 更换卡", "target": CHANGE_CARD},
+            {"id": "change-form", "type": "wait_for", "name": "等待换卡表单", "timeout_ms": 30000,
+             "condition": {"any": [{"visible": CARD_FORM}, {"visible": NEW_CARD}]}},
+            {"id": "new-card-check", "type": "branch", "name": "是否需要选择“新卡”",
+             "condition": {"visible": CARD_FORM}, "then": "card", "else": "new-card"},
+            {"id": "new-card", "type": "click", "name": "选择新卡", "target": NEW_CARD},
+            {"id": "new-card-form", "type": "wait_for", "name": "等待银行卡表单", "timeout_ms": 30000,
+             "condition": {"visible": CARD_FORM}},
+            {"id": "card", "type": "fill", "name": "填写卡号", "target": CARD_FORM,
              "value_from": "payment_method.number"},
             {"id": "exp", "type": "fill", "name": "填写有效期",
              "target": {"placeholder": "MM / YY", "frame": CHATGPT_PAY_FRAME}, "value_from": "payment_method.exp"},
@@ -93,15 +125,22 @@ CHATGPT = {
              "target": {"label": "City", "frame": CHATGPT_ADDRESS_FRAME}, "value_from": "payment_method.city"},
             {"id": "postal", "type": "fill", "name": "填写邮编", "optional": True,
              "target": {"label": "ZIP", "frame": CHATGPT_ADDRESS_FRAME}, "value_from": "payment_method.postal_code"},
+            # 换卡表单若有单独的保存按钮，先保存新卡再回到付款按钮
+            {"id": "save-card-check", "type": "branch", "name": "是否需要先保存新卡",
+             "condition": {"visible": SAVE_CARD},
+             "then": "save-card", "else": "evidence"},
+            {"id": "save-card", "type": "click", "name": "保存新卡", "target": SAVE_CARD},
+            {"id": "pay-ready", "type": "wait_for", "name": "等待付款按钮", "timeout_ms": 30000,
+             "condition": {"visible": PAY_BUTTON}},
             {"id": "evidence", "type": "screenshot", "name": "保存提交前截图"},
             # 结果等待 3 分钟：出现 3D Secure 验证时可在浏览器窗口中人工完成
             {"id": "submit", "type": "payment_submit", "name": "提交付款",
-             "target": {"role": "button", "name": "Subscribe"}, "result_timeout_ms": 180000,
+             "target": PAY_BUTTON, "result_timeout_ms": 180000,
              "success": {"any": [{"url_contains": "checkout_success"}, {"text": "Welcome to ChatGPT Plus"},
                                  {"text": "Thanks for subscribing"}, {"text": "You're now on Plus"}]},
              "declined": {"any": [{"text": "card was declined"}, {"text": "card has been declined"},
                                   {"text": "insufficient funds"}]},
-             "on_declined": "card"},
+             "on_declined": "checkout"},
             {"id": "done", "type": "screenshot", "name": "保存结果截图"},
         ],
     },

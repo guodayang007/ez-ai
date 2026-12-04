@@ -7,15 +7,17 @@ Vite + React 18 + TypeScript + react-router-dom，无 UI 组件库。视觉样�
 ```bash
 cd frontend
 pnpm install
-pnpm dev          # http://localhost:5173
+pnpm dev          # http://127.0.0.1:1021
 ```
 
-开发服务器把 `/api` 代理到 `http://127.0.0.1:8000`，请先按 `backend/README.md` 启动后端。后端未启动时页面会显示“无法连接服务器”的错误提示。
+开发服务器把 `/api` 代理到 `http://127.0.0.1:1020`，请先按 `backend/README.md` 启动后端。后端未启动时页面会显示“无法连接服务器”的错误提示。
 
 ```bash
 pnpm build        # tsc 类型检查 + 生产构建，输出到 dist/
-pnpm preview      # 本地预览构建结果（不带 /api 代理）
+pnpm preview      # http://127.0.0.1:1022，本地预览构建结果（不带 /api 代理）
 ```
+
+端口只允许 1020–1025：开发 1021（`EZ_AI_FRONTEND_PORT`）、预览 1022（`EZ_AI_PREVIEW_PORT`）、代理目标后端 1020（`EZ_AI_PORT`）。超出范围或端口被占用时直接报错，不会自动换端口。开发/预览服务器监听 `0.0.0.0`（低端口在 macOS 上只能这样绑定），但只放行本机请求。
 
 ## 身份切换
 

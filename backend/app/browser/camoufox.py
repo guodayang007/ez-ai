@@ -194,7 +194,11 @@ class CamoufoxProvider:
     async def open(self, profile_key: str, session: SessionSpec | None = None) -> CamoufoxSession:
         from camoufox.async_api import AsyncCamoufox
 
-        profile = Path(config.PROFILE_DIR) / re.sub(r"[^A-Za-z0-9_-]", "_", profile_key)
+        # 不允许 camoufox 库在找不到浏览器时自动下载（约 1.3GB），只用 vendor/ 或已有安装
+        ok, reason = self.available()
+        if not ok:
+            raise RuntimeError(reason)
+        profile =Path(config.PROFILE_DIR) / re.sub(r"[^A-Za-z0-9_-]", "_", profile_key)
         profile.mkdir(parents=True, exist_ok=True)
         options = {"executable_path": config.CAMOUFOX_EXECUTABLE} if config.CAMOUFOX_EXECUTABLE else {}
         manager = AsyncCamoufox(headless=config.HEADLESS, persistent_context=True, user_data_dir=str(profile),

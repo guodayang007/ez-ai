@@ -11,3 +11,4 @@ frontend/dist/
 # 手动下载的浏览器
 backend/vendor/
 camoufox-*.zip
+logs/

@@ -249,3 +249,23 @@ def test_card_update_keeps_unsent_fields(client):
     from app.storage import crypto
     enc = sqlite3.connect(config.DB_PATH).execute("SELECT secret_enc FROM payment_methods").fetchone()[0]
     assert crypto.decrypt_json(enc)["postal_code"] == "10001"
+
+
+def test_only_local_requests_are_served(tmp_path, monkeypatch, provider):
+    from fastapi.testclient import TestClient
+
+    from app import config
+    from app.main import create_app
+
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(config, "ARTIFACT_DIR", tmp_path / "artifacts")
+    monkeypatch.setattr(config, "PROFILE_DIR", tmp_path / "profiles")
+    app = create_app(provider)
+    for host in ("192.168.1.20", "10.0.0.5", "testclient"):
+        with TestClient(app, client=(host, 50000)) as remote:
+            response = remote.get("/api/health")
+            assert response.status_code == 403
+            assert response.json()["detail"] == "只允许本机访问"
+    for host in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+        with TestClient(app, client=(host, 50000)) as local:
+            assert local.get("/api/health").status_code == 200

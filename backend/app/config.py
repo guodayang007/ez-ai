@@ -29,4 +29,25 @@ MAX_CARD_SWITCHES = 2
 KEYCHAIN_SERVICE = os.getenv("EZ_AI_KEYCHAIN_SERVICE", "ez-ai")
 KEYCHAIN_ACCOUNT = "vault-key"
 
-CORS_ORIGINS = os.getenv("EZ_AI_CORS", "http://localhost:5173,http://127.0.0.1:5173").split(",")
+# 本项目所有服务只允许使用 1020–1025 端口：后端 1020，前端开发 1021，前端预览 1022
+PORT_RANGE = range(1020, 1026)
+
+
+def _port(name: str, default: int) -> int:
+    value = int(os.getenv(name, str(default)))
+    if value not in PORT_RANGE:
+        raise ValueError(f"{name}={value} 超出允许的端口范围 1020–1025")
+    return value
+
+
+# macOS 上普通用户不能把 1024 以下端口绑定到 127.0.0.1，只能监听全部地址；
+# 非本机请求由 main.LocalOnlyMiddleware 拒绝（前端开发服务器同样只放行本机）
+API_HOST = os.getenv("EZ_AI_HOST", "0.0.0.0")
+API_PORT = _port("EZ_AI_PORT", 1020)
+FRONTEND_PORT = _port("EZ_AI_FRONTEND_PORT", 1021)
+PREVIEW_PORT = _port("EZ_AI_PREVIEW_PORT", 1022)
+
+CORS_ORIGINS = os.getenv(
+    "EZ_AI_CORS",
+    ",".join(f"http://{h}:{p}" for p in (FRONTEND_PORT, PREVIEW_PORT) for h in ("localhost", "127.0.0.1", "[::1]")),
+).split(",")

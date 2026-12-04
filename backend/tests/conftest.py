@@ -104,7 +104,7 @@ def client(tmp_path, monkeypatch, provider):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(config, "ARTIFACT_DIR", tmp_path / "artifacts")
     monkeypatch.setattr(config, "PROFILE_DIR", tmp_path / "profiles")
-    with TestClient(create_app(provider)) as c:
+    with TestClient(create_app(provider), client=("127.0.0.1", 50000)) as c:
         yield c
 
 

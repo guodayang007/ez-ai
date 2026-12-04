@@ -18,7 +18,7 @@ import { Empty, ErrorState, Loading } from '../components/States'
 import { useToast } from '../components/Toast'
 import { formatTime } from '../components/format'
 import { PLATFORMS, WorkflowStatusTag } from '../components/tags'
-import { InputsPicker, inputsReady, pickInputs } from '../user/InputsPicker'
+import { InputsPicker, inputsReady, loadRememberedInputs, pickInputs, rememberInputs } from '../user/InputsPicker'
 import { StepConfigForm } from './StepConfigForm'
 import { Field } from './fields'
 import {
@@ -303,7 +303,9 @@ export function WorkflowEditorPage() {
     setBusy('simulate')
     try {
       if (dirty && !(await save(true))) return
-      const ex = await api.simulateWorkflow(id, pickInputs(form.definition.inputs, inputs, false))
+      const picked = pickInputs(form.definition.inputs, inputs, false)
+      const ex = await api.simulateWorkflow(id, picked)
+      rememberInputs(form.platform, picked)
       toast.success('模拟运行已启动，将在付款提交前停止')
       allowNav.current = true
       navigate(`/executions/${ex.id}`)
@@ -704,7 +706,8 @@ function SimulateModal({
   onClose: () => void
   onConfirm: (v: ExecutionInputs) => void
 }) {
-  const [value, setValue] = useState<ExecutionInputs>({})
+  const [value, setValue] = useState<ExecutionInputs>(() => loadRememberedInputs(platform))
+  const [prefilled] = useState(() => Object.keys(value).length > 0)
   const ready = inputsReady(inputs, value)
   return (
     <Modal
@@ -725,6 +728,7 @@ function SimulateModal({
       <p>
         使用当前保存的草稿运行，不扣积分；执行器遇到“提交付款”步骤会拒绝并停止，不会真实扣款。
         {dirty && ' 当前未保存的修改会先自动保存。'}
+        {prefilled && ' 已自动带出上次填写的内容，可直接修改。'}
       </p>
       <InputsPicker inputs={inputs} sessionType={sessionType} platform={platform} value={value} onChange={setValue} />
     </Modal>

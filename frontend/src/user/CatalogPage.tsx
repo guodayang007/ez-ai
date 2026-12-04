@@ -7,7 +7,7 @@ import { useToast } from '../components/Toast'
 import { formatNumber } from '../components/format'
 import { PLATFORMS, PlatformIcon, platformLabel } from '../components/tags'
 import { useAsync } from '../components/useAsync'
-import { InputsPicker, inputsReady, pickInputs } from './InputsPicker'
+import { InputsPicker, inputsReady, loadRememberedInputs, pickInputs, rememberInputs } from './InputsPicker'
 import { useUser } from './UserContext'
 
 export function CatalogPage() {
@@ -94,7 +94,7 @@ function StartModal({ item, onClose }: { item: CatalogItem; onClose: () => void 
   const { me, refreshMe } = useUser()
   const toast = useToast()
   const navigate = useNavigate()
-  const [value, setValue] = useState<ExecutionInputs>({})
+  const [value, setValue] = useState<ExecutionInputs>(() => loadRememberedInputs(item.platform))
   const [busy, setBusy] = useState(false)
   const [insufficient, setInsufficient] = useState<string | null>(null)
   // 同一次弹窗内重复点击复用同一个幂等键，避免重复扣分
@@ -107,7 +107,9 @@ function StartModal({ item, onClose }: { item: CatalogItem; onClose: () => void 
     setBusy(true)
     setInsufficient(null)
     try {
-      const ex = await api.createExecution(item.version_id, pickInputs(item.inputs, value, true), idemKey.current)
+      const picked = pickInputs(item.inputs, value, true)
+      const ex = await api.createExecution(item.version_id, picked, idemKey.current)
+      rememberInputs(item.platform, picked)
       toast.success('执行已创建')
       void refreshMe()
       navigate(`/executions/${ex.id}`)

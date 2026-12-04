@@ -8,6 +8,7 @@ import { formatTime } from '../components/format'
 import { PLATFORMS, PlatformIcon, platformLabel } from '../components/tags'
 import { useAsync } from '../components/useAsync'
 import { Field } from '../workflows/fields'
+import { makeTestCard } from './testCard'
 
 type Tab = 'accounts' | 'cards'
 
@@ -226,6 +227,31 @@ function CardsTab() {
   const [deleting, setDeleting] = useState<PaymentMethod | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const [addingTest, setAddingTest] = useState(false)
+  const addTestCard = async () => {
+    setAddingTest(true)
+    try {
+      const body = makeTestCard()
+      await api.createPaymentMethod(body)
+      toast.success(`已添加${body.label}（尾号 ${body.number.slice(-4)}）`)
+      await reload()
+    } catch (e) {
+      toast.fromError(e, '添加测试银行卡失败')
+    } finally {
+      setAddingTest(false)
+    }
+  }
+  const testButton = (small?: boolean) => (
+    <button
+      className={small ? 'btn small' : 'btn'}
+      onClick={addTestCard}
+      disabled={addingTest}
+      title="使用支付网关公开的测试卡号自动填写，不是真实银行卡"
+    >
+      {addingTest ? '添加中…' : '添加测试银行卡'}
+    </button>
+  )
+
   const doDelete = async () => {
     if (!deleting) return
     setBusy(true)
@@ -244,6 +270,7 @@ function CardsTab() {
   return (
     <>
       <div className="filters" style={{ justifyContent: 'flex-end' }}>
+        {testButton()}
         <button className="btn primary" onClick={() => setEditing('new')}>
           ＋ 添加银行卡
         </button>
@@ -256,9 +283,12 @@ function CardsTab() {
         ) : !data || data.length === 0 ? (
           <Empty
             action={
-              <button className="btn primary small" onClick={() => setEditing('new')}>
-                ＋ 添加银行卡
-              </button>
+              <>
+                {testButton(true)}{' '}
+                <button className="btn primary small" onClick={() => setEditing('new')}>
+                  ＋ 添加银行卡
+                </button>
+              </>
             }
           >
             还没有保存银行卡
