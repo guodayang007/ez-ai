@@ -166,10 +166,11 @@ async def _fake_chatgpt(route):
         body = {"accessToken": "a.b.c", "user": {"id": "user-real"}} if logged_in else {}
         await route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
         return
-    button = "<p>Welcome back</p>" if logged_in else "<button>Log in</button>"
-    html = f"<!doctype html><title>ChatGPT</title><body>{button}<p id='me'></p><script>" \
-           "fetch('/api/auth/session').then(r=>r.json()).then(d=>{document.getElementById('me').textContent=" \
-           "d.user ? 'user:' + d.user.id : 'anonymous'})</script></body>"
+    # 与真实站点一样由前端根据 /api/auth/session 渲染登录状态（accessToken 模式没有 cookie）
+    html = "<!doctype html><title>ChatGPT</title><body><div id='auth'></div><p id='me'></p><script>" \
+           "fetch('/api/auth/session').then(r=>r.json()).then(d=>{" \
+           "document.getElementById('auth').innerHTML=d.accessToken?'<p>Welcome back</p>':'<button>Log in</button>';" \
+           "document.getElementById('me').textContent=d.user ? 'user:' + d.user.id : 'anonymous'})</script></body>"
     await route.fulfill(status=200, content_type="text/html", body=html)
 
 
@@ -209,9 +210,10 @@ async def _session_injection(tmp_path, monkeypatch, raw, identity):
     try:
         assert browser.identity == identity
         await browser.page.goto("https://chatgpt.com/", 30000)
+        from app.browser.page import wait_until
+        assert await wait_until(browser.page, {"text": "Welcome back"}, 10000)
         assert not await browser.page.is_visible({"role": "button", "name": "Log in"})
         expected = identity.replace("chatgpt:", "user:")
-        from app.browser.page import wait_until
         assert await wait_until(browser.page, {"text": expected}, 10000)
     finally:
         await browser.close()

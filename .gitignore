@@ -8,7 +8,6 @@ __pycache__/
 frontend/node_modules/
 frontend/dist/
 .DS_Store
-# 手动下载的浏览器
-backend/vendor/
-camoufox-*.zip
+# 项目隔离的工具链、依赖缓存、Camoufox 浏览器、临时文件（./setup.sh 生成）
+runtime/
 logs/

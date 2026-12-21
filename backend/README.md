@@ -5,12 +5,13 @@
 ## 启动
 
 ```bash
-cd backend
-uv sync                                   # 基础依赖（Python ≥ 3.11，uv 会自动下载）
-uv sync --extra browser                   # 需要真实执行时安装 Camoufox
-uv run python -m camoufox fetch           # 下载 Camoufox 浏览器
+./setup.sh                                # 在项目根目录执行：uv、Python、依赖、Camoufox 浏览器都装到 runtime/
+source ./env.sh && cd backend             # 手动执行命令前先进入隔离环境
 uv run python -m app                      # http://127.0.0.1:1020（自动重载；加 --no-reload 关闭）
+uv run python -m app.browser.cli list     # 项目内的 camoufox 命令（fetch / list / remove / path）
 ```
+
+Camoufox 浏览器在项目根目录的 `runtime/camoufox/`：`app/browser/__init__.py` 在导入 camoufox 库前把它的缓存目录从 `~/Library/Caches/camoufox` 重定向到这里；浏览器进程的用户目录（`HOME`、macOS 的 `CFFIXED_USER_HOME`）指向 `runtime/browser-home/`，Firefox 内核建的本地数据目录也不会落到本机用户目录。
 
 首次启动会创建 `data/ez-ai.sqlite3`，预置用户 `admin`（管理员）与 `demo-user`（2480 积分），并导入 ChatGPT / Claude / Gemini 三个**草稿模板**。模板里的页面定位尚未在真实页面核实，发布前请用“模拟运行”逐步核对。
 
@@ -25,6 +26,9 @@ uv run python -m app                      # http://127.0.0.1:1020（自动重载
 | `EZ_AI_PORT` | `1020` | 后端端口，只能在 1020–1025 之间，超出范围启动即报错 |
 | `EZ_AI_HOST` | `0.0.0.0` | 后端监听地址。macOS 普通用户不能把 1024 以下端口绑定到 127.0.0.1；非本机请求一律返回 403 |
 | `EZ_AI_DATA_DIR` | `backend/data` | 数据库、截图（`artifacts/`）、浏览器配置（`profiles/`） |
+| `EZ_AI_CAMOUFOX_DIR` | `runtime/camoufox` | Camoufox 浏览器与 geoip 数据目录 |
+| `EZ_AI_CAMOUFOX_PATH` | — | 直接指定浏览器程序（不设置时用上面目录里的当前版本） |
+| `EZ_AI_BROWSER_HOME` | `runtime/browser-home` | 浏览器进程的用户目录 |
 | `EZ_AI_HEADLESS` | `0` | 默认有界面，便于人工检查点时在浏览器窗口里处理验证码 |
 | `EZ_AI_STEP_TIMEOUT_MS` | `60000` | 默认步骤超时 |
 | `EZ_AI_PAYMENT_TIMEOUT_MS` | `90000` | 提交付款后等待明确结果的时间，超时按“结果不明” |
@@ -56,6 +60,7 @@ app/
 ## 测试
 
 ```bash
+source ../env.sh
 uv run pytest        # 使用假浏览器覆盖扣分幂等、付款成功/拒付换卡/结果不明、模拟拦截、人工检查点、重启恢复等
 uv run ruff check app tests
 

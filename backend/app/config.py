@@ -9,17 +9,13 @@ PROFILE_DIR = DATA_DIR / "profiles"
 
 # 浏览器：默认有界面，便于 human_checkpoint 时由用户在浏览器窗口里处理验证码等
 HEADLESS = os.getenv("EZ_AI_HEADLESS", "0") == "1"
-# Camoufox 浏览器程序：优先用环境变量，其次 backend/vendor/ 下手动解压的版本（取最新），
-# 都没有时交给 camoufox 库自己管理的安装（`camoufox fetch`）
-def _find_camoufox() -> str | None:
-    if os.getenv("EZ_AI_CAMOUFOX_PATH"):
-        return os.environ["EZ_AI_CAMOUFOX_PATH"]
-    candidates = sorted((BACKEND_DIR / "vendor").glob("camoufox-*/Camoufox.app/Contents/MacOS/camoufox"))
-    candidates += sorted((BACKEND_DIR / "vendor").glob("camoufox-*/camoufox-bin"))  # Linux 解压包
-    return str(candidates[-1]) if candidates else None
-
-
-CAMOUFOX_EXECUTABLE = _find_camoufox()
+PROJECT_ROOT = BACKEND_DIR.parent
+# Camoufox 浏览器程序与 geoip 数据放在项目内（runtime/camoufox），不使用本机 ~/Library/Caches/camoufox；
+# app.browser 在导入 camoufox 库之前把它的缓存目录重定向到这里。`EZ_AI_CAMOUFOX_PATH` 可直接指定浏览器程序。
+CAMOUFOX_DIR = Path(os.getenv("EZ_AI_CAMOUFOX_DIR", PROJECT_ROOT / "runtime" / "camoufox"))
+CAMOUFOX_EXECUTABLE = os.getenv("EZ_AI_CAMOUFOX_PATH") or None
+# 浏览器进程使用的 HOME（隔离 Firefox 在用户目录下创建的本地数据）
+BROWSER_HOME = Path(os.getenv("EZ_AI_BROWSER_HOME", PROJECT_ROOT / "runtime" / "browser-home"))
 
 DEFAULT_STEP_TIMEOUT_MS = int(os.getenv("EZ_AI_STEP_TIMEOUT_MS", "60000"))
 PAYMENT_RESULT_TIMEOUT_MS = int(os.getenv("EZ_AI_PAYMENT_TIMEOUT_MS", "90000"))

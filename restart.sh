@@ -7,6 +7,11 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 BACKEND_PORT="${EZ_AI_PORT:-1020}"
 FRONTEND_PORT="${EZ_AI_FRONTEND_PORT:-1021}"
 mkdir -p "$ROOT/logs"
+# 只用项目 runtime/ 内的工具链与浏览器（见 env.sh），缺失时先运行 ./setup.sh
+source "$ROOT/env.sh"
+for tool in uv pnpm; do
+  [ -x "$EZ_AI_RUNTIME/bin/$tool" ] || [ -x "$EZ_AI_RUNTIME/node/bin/$tool" ] || { echo "缺少项目内的 $tool，请先运行 ./setup.sh"; exit 1; }
+done
 
 stop_port() {
   local pids

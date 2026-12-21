@@ -5,6 +5,7 @@
 import importlib.util
 import json
 import logging
+import os
 import re
 import sys
 from pathlib import Path
@@ -184,25 +185,32 @@ class CamoufoxProvider:
                 return False, f"找不到 Camoufox 程序：{config.CAMOUFOX_EXECUTABLE}"
             return True, f"Camoufox {_bundle_version(config.CAMOUFOX_EXECUTABLE)} · {mode}"
         try:
-            from camoufox.pkgman import camoufox_path
+            from camoufox.pkgman import camoufox_path, launch_path
 
-            camoufox_path(download_if_missing=False)
+            executable = launch_path(camoufox_path(download_if_missing=False))
         except Exception:
-            return False, "未找到 Camoufox 浏览器（解压到 backend/vendor/ 或运行 camoufox fetch）"
-        return True, f"Camoufox · {mode}"
+            return False, f"未找到 Camoufox 浏览器（{config.CAMOUFOX_DIR}），运行 ./setup.sh 安装"
+        return True, f"Camoufox {_bundle_version(executable)} · {mode}"
 
     async def open(self, profile_key: str, session: SessionSpec | None = None) -> CamoufoxSession:
         from camoufox.async_api import AsyncCamoufox
 
-        # 不允许 camoufox 库在找不到浏览器时自动下载（约 1.3GB），只用 vendor/ 或已有安装
+        # 不允许 camoufox 库在找不到浏览器时自动下载（约 1.3GB），只用项目 runtime/camoufox 内已有的安装
         ok, reason = self.available()
         if not ok:
             raise RuntimeError(reason)
         profile =Path(config.PROFILE_DIR) / re.sub(r"[^A-Za-z0-9_-]", "_", profile_key)
         profile.mkdir(parents=True, exist_ok=True)
         options = {"executable_path": config.CAMOUFOX_EXECUTABLE} if config.CAMOUFOX_EXECUTABLE else {}
+        # 浏览器进程的用户目录指向项目内：Firefox 内核启动时会在用户目录下建本地数据目录
+        # （macOS ~/Library/Caches|Application Support/camoufox、Linux ~/.camoufox）。
+        # macOS 的系统框架不看 HOME，需同时设置 CFFIXED_USER_HOME
+        home = config.BROWSER_HOME
+        home.mkdir(parents=True, exist_ok=True)
+        env = {**os.environ, "HOME": str(home), "CFFIXED_USER_HOME": str(home)}
         manager = AsyncCamoufox(headless=config.HEADLESS, persistent_context=True, user_data_dir=str(profile),
-                                fingerprint=_profile_fingerprint(profile), i_know_what_im_doing=True, **options)
+                                fingerprint=_profile_fingerprint(profile), i_know_what_im_doing=True, env=env,
+                                **options)
         context = await manager.__aenter__()
         browser = CamoufoxSession(manager, context)
         try:

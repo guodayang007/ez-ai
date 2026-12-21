@@ -6,6 +6,7 @@ Vite + React 18 + TypeScript + react-router-dom，无 UI 组件库。视觉样�
 
 ```bash
 cd frontend
+source ../env.sh   # 使用项目 runtime/ 内的 Node 与 pnpm
 pnpm install
 pnpm dev          # http://127.0.0.1:1021
 ```
