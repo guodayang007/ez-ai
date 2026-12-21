@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import config
-from .api import executions, system, vault, workflows
+from .api import debug, executions, system, vault, workflows
 from .browser.camoufox import CamoufoxProvider
 from .execution.runner import Executor
 from .platforms.templates import TEMPLATES
@@ -74,8 +74,9 @@ def create_app(provider=None) -> FastAPI:
 
     app = FastAPI(title="ez-ai 浏览器支付编排", version="0.2.0", lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
-    app.add_middleware(LocalOnlyMiddleware)  # 最外层：先于 CORS 与路由
-    for module in (system, workflows, executions, vault):
+    if config.LOCAL_ONLY:
+        app.add_middleware(LocalOnlyMiddleware)  # 最外层：先于 CORS 与路由
+    for module in (system, workflows, executions, vault, debug):
         app.include_router(module.router)
     return app
 

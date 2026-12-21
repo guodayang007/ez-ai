@@ -93,6 +93,11 @@ export async function request<T>(method: string, path: string, opts?: RequestOpt
   return (text ? JSON.parse(text) : undefined) as T
 }
 
+export async function requestText(path: string): Promise<string> {
+  const res = await rawRequest('GET', path)
+  return res.text()
+}
+
 export async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
   const res = await rawRequest('GET', path, { signal })
   return res.blob()

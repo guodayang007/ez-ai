@@ -1,4 +1,4 @@
-"""项目内的 camoufox 命令行（fetch / list / remove / path …），浏览器装到 runtime/camoufox。
+"""隔离的 camoufox 命令行（fetch / list / remove / path …），浏览器装到 EZ_AI_CAMOUFOX_DIR。
 
     uv run python -m app.browser.cli fetch
 """

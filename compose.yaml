@@ -1,0 +1,61 @@
+# 开发环境：后端（含 Camoufox 浏览器与 noVNC）+ 前端，全部在容器里运行。
+#   ./setup.sh     构建镜像、安装依赖、下载浏览器（首次）
+#   ./restart.sh   启动/重启（会从 macOS 钥匙串取出加密密钥传给后端）
+# 端口只映射到宿主 127.0.0.1，局域网访问不到：后端 1020、前端 1021、前端预览 1022、浏览器画面（noVNC）1023。
+# 依赖、浏览器、缓存都在下方的命名卷里（位于 Docker 磁盘镜像内），宿主机上只有源码、backend/data 和 logs/。
+name: ez-ai
+
+services:
+  backend:
+    build:
+      context: docker
+      dockerfile: backend.Dockerfile
+    image: ez-ai-backend:dev
+    init: true            # 回收浏览器退出后遗留的子进程
+    shm_size: 1gb         # Firefox 内核需要较大的 /dev/shm
+    restart: unless-stopped
+    environment:
+      EZ_AI_VAULT_KEY: ${EZ_AI_VAULT_KEY:-}  # ./restart.sh 从 macOS 钥匙串取出后传入
+      EZ_AI_HOST: 0.0.0.0
+      EZ_AI_PORT: 1020
+      EZ_AI_NOVNC_PORT: 1023
+      # 宿主端口只绑定 127.0.0.1，已保证只有本机能访问；容器里看到的来源地址是 Docker 网关，不再按 IP 校验
+      EZ_AI_LOCAL_ONLY: "0"
+      EZ_AI_HEADLESS: ${EZ_AI_HEADLESS:-0}
+    volumes:
+      - ./backend:/app/backend
+      - ./logs:/logs
+      - backend-venv:/opt/venv
+      - camoufox:/opt/camoufox
+      - backend-cache:/cache
+    ports:
+      - "127.0.0.1:1020:1020"
+      - "127.0.0.1:1023:1023"
+
+  frontend:
+    build:
+      context: docker
+      dockerfile: frontend.Dockerfile
+    image: ez-ai-frontend:dev
+    init: true
+    restart: unless-stopped
+    environment:
+      EZ_AI_API_URL: http://backend:1020
+      EZ_AI_LOCAL_ONLY: "0"
+    volumes:
+      - ./frontend:/app/frontend
+      - ./logs:/logs
+      - frontend-node-modules:/app/frontend/node_modules
+      - frontend-cache:/cache
+    ports:
+      - "127.0.0.1:1021:1021"
+      - "127.0.0.1:1022:1022"
+    depends_on:
+      - backend
+
+volumes:
+  backend-venv:
+  camoufox:
+  backend-cache:
+  frontend-node-modules:
+  frontend-cache:

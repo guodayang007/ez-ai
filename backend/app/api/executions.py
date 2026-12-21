@@ -14,7 +14,7 @@ from .deps import CurrentUser, current_user, executor
 router = APIRouter(prefix="/api", tags=["executions"])
 
 SUMMARY_COLUMNS = """e.id, e.code, e.user_id, u.display_name AS user_name, e.workflow_id, e.workflow_name, e.version,
-    e.mode, e.status, e.payment_status, e.unbind_status, e.current_step, e.points_charged, e.error, e.message,
+    e.mode, e.debug, e.status, e.payment_status, e.unbind_status, e.current_step, e.points_charged, e.error, e.message,
     e.created_at, e.started_at, e.finished_at,
     EXISTS(SELECT 1 FROM points_ledger l WHERE l.execution_id=e.id AND l.reason='refund') AS refunded"""
 
@@ -27,6 +27,7 @@ class TriggerBody(BaseModel):
 def _summary(row) -> dict:
     data = dict(row)
     data["refunded"] = bool(data["refunded"])
+    data["debug"] = bool(data["debug"])
     return data
 
 

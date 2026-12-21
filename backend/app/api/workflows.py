@@ -32,6 +32,10 @@ class DefinitionBody(BaseModel):
 
 class SimulateBody(BaseModel):
     inputs: dict = Field(default_factory=dict)
+    debug: bool = False  # 失败时暂停并保持浏览器打开，可探测页面、改步骤后从失败处继续
+    breakpoints: list[str] = Field(default_factory=list)  # 调试模式下在这些步骤执行前暂停；"*" 表示每一步
+    observe_ms: int = Field(default=0, ge=0, le=10000)  # 观察模式：每步执行前高亮元素并停留
+    hold_at_end: bool = False  # 流程走完后保持浏览器打开
 
 
 LIST_SQL = """
@@ -134,7 +138,10 @@ def simulate(workflow_id: str, body: SimulateBody, user: CurrentUser = Depends(r
     errors = validate_definition(json.loads(row["draft_definition"]))
     if errors:
         raise HTTPException(422, detail={"message": "流程校验未通过，无法模拟运行", "errors": errors})
-    execution_id = create_simulation(user.id, workflow_id, body.inputs)
+    execution_id = create_simulation(user.id, workflow_id, body.inputs, debug=body.debug)
+    if body.debug:
+        runner.debug_options[execution_id] = {
+            "breakpoints": body.breakpoints, "observe_ms": body.observe_ms, "hold_at_end": body.hold_at_end}
     runner.submit(execution_id)
     return execution_detail(execution_id)
 

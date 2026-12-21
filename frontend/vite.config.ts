@@ -14,6 +14,10 @@ function port(name: string, fallback: number): number {
 }
 
 const apiPort = port('EZ_AI_PORT', 1020)
+// /api 代理目标：本机运行时是 127.0.0.1，Docker 里由 compose 设为 http://backend:1020
+const apiUrl = process.env.EZ_AI_API_URL || `http://127.0.0.1:${apiPort}`
+// Docker 里关闭来源 IP 校验：容器看到的来源是 Docker 网关，本机限制由端口只映射到宿主 127.0.0.1 保证
+const localOnlyEnabled = process.env.EZ_AI_LOCAL_ONLY !== '0'
 
 // macOS 上普通用户不能把 1024 以下端口绑定到 127.0.0.1，只能监听全部地址（0.0.0.0）。
 // 这里拒绝非本机请求，效果等同只监听本机；否则局域网请求会经 /api 代理以本机身份到达后端。
@@ -47,14 +51,14 @@ function localOnlyPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [localOnlyPlugin(), react()],
+  plugins: [...(localOnlyEnabled ? [localOnlyPlugin()] : []), react()],
   server: {
     host: '0.0.0.0',
     port: port('EZ_AI_FRONTEND_PORT', 1021),
     strictPort: true, // 端口被占用时直接报错，不自动换到范围外的端口
     proxy: {
       '/api': {
-        target: `http://127.0.0.1:${apiPort}`,
+        target: apiUrl,
         changeOrigin: true,
       },
     },

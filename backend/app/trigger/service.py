@@ -98,7 +98,7 @@ def trigger_execution(user_id: str, version_id: str, inputs: dict, request_key: 
         return execution_id
 
 
-def create_simulation(user_id: str, workflow_id: str, inputs: dict) -> str:
+def create_simulation(user_id: str, workflow_id: str, inputs: dict, debug: bool = False) -> str:
     with transaction() as db:
         workflow = db.execute("SELECT * FROM workflows WHERE id=?", (workflow_id,)).fetchone()
         if not workflow:
@@ -109,9 +109,9 @@ def create_simulation(user_id: str, workflow_id: str, inputs: dict) -> str:
         execution_id = str(uuid.uuid4())
         db.execute(
             """INSERT INTO executions(id, code, user_id, workflow_id, workflow_name, mode, definition, inputs,
-               session_enc, status, created_at) VALUES(?,?,?,?,?, 'simulate', ?,?,?, 'queued', ?)""",
+               session_enc, debug, status, created_at) VALUES(?,?,?,?,?, 'simulate', ?,?,?,?, 'queued', ?)""",
             (execution_id, _code(), user_id, workflow_id, workflow["name"], workflow["draft_definition"],
-             json.dumps(clean), session_enc, now()),
+             json.dumps(clean), session_enc, int(debug), now()),
         )
         return execution_id
 

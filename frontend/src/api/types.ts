@@ -234,6 +234,8 @@ export interface ExecutionSummary {
   workflow_name: string
   version: number | null
   mode: 'live' | 'simulate'
+  /** 调试模式：失败时暂停并保持浏览器打开 */
+  debug: boolean
   status: ExecutionStatus
   payment_status: PaymentStatus
   unbind_status: UnbindStatus
@@ -315,4 +317,97 @@ export interface PaymentMethodBody {
   country?: string
   address_line1?: string
   city?: string
+}
+
+// ---------- 执行调试 ----------
+export interface DebugState {
+  /** 浏览器是否仍保持打开（暂停中），可以做现场操作 */
+  live: boolean
+  debug: boolean
+  paused_step: string | null
+  breakpoints: string[]
+  steps: string[]
+  report_path: string
+}
+
+export interface SimulateOptions {
+  debug: boolean
+  breakpoints: string[]
+  /** 观察模式：每步执行前高亮元素并停留的毫秒数，0 为关闭 */
+  observe_ms: number
+  /** 流程走完后保持浏览器打开 */
+  hold_at_end: boolean
+}
+
+export interface ProbeInfo {
+  count?: number
+  visible?: number
+  /** target 带 frame 时：匹配到的 iframe 数量 */
+  frames_matched?: number
+  samples?: { visible: boolean; tag?: string; role?: string; text?: string; disabled?: boolean }[]
+  error?: string
+}
+
+/** 条件逐项计算结果 */
+export interface CheckNode {
+  condition: string
+  result: boolean
+  children?: CheckNode[]
+  probe?: ProbeInfo
+  url?: string
+  error?: string
+}
+
+export interface FrameInfo {
+  index: number
+  url: string
+  name?: string | null
+  title?: string
+  id?: string
+  visible: boolean | null
+  parent: number | null
+}
+
+export interface DebugEvent {
+  t: number
+  kind: string
+  text: string
+}
+
+/** 一条执行证据（每步一条；seq 为 null 的是手动抓取 / 单步试运行后的现场） */
+export interface Evidence {
+  file: string
+  seq: number | null
+  step_id?: string
+  type?: string
+  name?: string
+  status: string
+  error?: string | null
+  started_at: string
+  duration_ms?: number
+  screenshot?: string | null
+  full: boolean
+  url?: string
+  title?: string
+  events?: DebugEvent[]
+  frames?: FrameInfo[]
+  checks?: Record<string, CheckNode>
+  aria_file?: string
+  aria_error?: string
+  capture_error?: string
+}
+
+export interface PickResult {
+  element: Record<string, string>
+  frame: string | null
+  candidates: { target: Target; probe: ProbeInfo }[]
+  error?: string
+}
+
+export interface ExecResult {
+  ok: boolean
+  status?: string
+  message?: string | null
+  screenshot?: string | null
+  evidence?: Evidence
 }

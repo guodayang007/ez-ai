@@ -7,7 +7,10 @@ from pathlib import Path
 import pytest
 from cryptography.fernet import Fernet
 
-os.environ.setdefault("EZ_AI_VAULT_KEY", Fernet.generate_key().decode())
+# 测试不依赖运行环境：Docker 里 EZ_AI_VAULT_KEY 可能是空字符串、EZ_AI_LOCAL_ONLY 被关闭
+if not os.environ.get("EZ_AI_VAULT_KEY"):
+    os.environ["EZ_AI_VAULT_KEY"] = Fernet.generate_key().decode()
+os.environ["EZ_AI_LOCAL_ONLY"] = "1"
 
 from fastapi.testclient import TestClient  # noqa: E402
 

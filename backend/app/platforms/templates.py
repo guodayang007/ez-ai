@@ -59,7 +59,8 @@ CARD_FORM = {"placeholder": "1234 1234 1234 1234", "frame": CHATGPT_PAY_FRAME}
 # 直接 “Pay now” 会扣已存的卡，必须先点 “Change” 换成我们的卡
 CHANGE_CARD = {"css": ':is(button, [role=button]):text-is("Change"), :is(button, [role=button]):text-is("更换")'}
 # 换卡表单里可能先列出已存卡，需要再选“新卡”
-NEW_CARD = {"css": ':is(button, [role=button], [role=tab], label):text-matches("^(Card|New card|Add (a )?(new )?card|'
+# ChatGPT 的确认弹窗（2026-12 实测）：Payment method 下是已存卡单选组 + “Add new” 按钮
+NEW_CARD = {"css": ':is(button, [role=button], [role=tab], label):text-matches("^(Card|New card|Add new|Add (a )?(new )?card|'
                    'Use a (new|different) card|Add payment method|银行卡|新卡|添加(新)?(银行)?卡)$", "i")'}
 # 换卡后可能需要先保存，再回到确认弹窗付款
 SAVE_CARD = {"css": ':is(button, [role=button]):text-matches("^(Save|Update|Use this card|Save card|Confirm|保存|更新|确认)$", "i")'}

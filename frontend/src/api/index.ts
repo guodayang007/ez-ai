@@ -1,8 +1,16 @@
-import { http, requestBlob } from './client'
+import { http, requestBlob, requestText } from './client'
 import type {
   Account,
   AccountBody,
   CatalogItem,
+  CheckNode,
+  Condition,
+  DebugState,
+  Evidence,
+  ExecResult,
+  PickResult,
+  Step,
+  Target,
   Definition,
   ExecutionDetail,
   ExecutionInputs,
@@ -14,6 +22,7 @@ import type {
   Platform,
   PublishResult,
   Settings,
+  SimulateOptions,
   StepTypeMeta,
   User,
   ValidateResult,
@@ -46,8 +55,8 @@ export const api = {
   saveWorkflow: (id: string, body: WorkflowSaveBody) => http.put<WorkflowDetail>(`/workflows/${enc(id)}`, body),
   validateWorkflow: (id: string, definition: Definition) =>
     http.post<ValidateResult>(`/workflows/${enc(id)}/validate`, { definition }),
-  simulateWorkflow: (id: string, inputs: ExecutionInputs) =>
-    http.post<ExecutionDetail>(`/workflows/${enc(id)}/simulate`, { inputs }),
+  simulateWorkflow: (id: string, inputs: ExecutionInputs, options?: SimulateOptions) =>
+    http.post<ExecutionDetail>(`/workflows/${enc(id)}/simulate`, { inputs, ...options }),
   publishWorkflow: (id: string) => http.post<PublishResult>(`/workflows/${enc(id)}/publish`),
   deactivateWorkflow: (id: string) => http.post<unknown>(`/workflows/${enc(id)}/deactivate`),
   activateWorkflow: (id: string) => http.post<unknown>(`/workflows/${enc(id)}/activate`),
@@ -73,6 +82,25 @@ export const api = {
   /** 截图需要 X-User-Id 头，故以 blob 方式获取后生成 object URL */
   screenshot: (id: string, name: string, signal?: AbortSignal) =>
     requestBlob(`/executions/${enc(id)}/screenshots/${enc(name)}`, signal),
+
+  // 执行调试（管理员）
+  debugState: (id: string) => http.get<DebugState>(`/executions/${enc(id)}/debug/state`),
+  debugReport: (id: string) => requestText(`/executions/${enc(id)}/debug/report`),
+  debugEvidence: (id: string) => http.get<Evidence[]>(`/executions/${enc(id)}/debug/evidence`),
+  debugFile: (id: string, name: string) => requestText(`/executions/${enc(id)}/debug/files/${enc(name)}`),
+  debugDefinition: (id: string) => http.get<Definition>(`/executions/${enc(id)}/debug/definition`),
+  debugSnapshot: (id: string) => http.post<Evidence>(`/executions/${enc(id)}/debug/snapshot`),
+  debugProbe: (id: string, body: { target?: Target; condition?: Condition }) =>
+    http.post<CheckNode>(`/executions/${enc(id)}/debug/probe`, body),
+  debugPick: (id: string, body: { ref: string; role?: string; name?: string }) =>
+    http.post<PickResult>(`/executions/${enc(id)}/debug/pick`, body),
+  debugExec: (id: string, step: Partial<Step>) => http.post<ExecResult>(`/executions/${enc(id)}/debug/exec`, { step }),
+  debugContinue: (
+    id: string,
+    body: { from_step?: string | null; definition?: Definition; breakpoints?: string[] | null },
+  ) => http.post<ExecutionDetail>(`/executions/${enc(id)}/debug/continue`, body),
+  debugSaveDraft: (id: string, definition?: Definition) =>
+    http.post<{ workflow_id: string; steps: number }>(`/executions/${enc(id)}/debug/save-draft`, { definition }),
 
   // 支付资料
   accounts: () => http.get<Account[]>('/accounts'),

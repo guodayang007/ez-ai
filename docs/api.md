@@ -44,8 +44,9 @@
 - `GET /workflows/{id}` → 列表字段 + `{definition, versions:[{id, version, price, created_at}]}`
 - `PUT /workflows/{id}` `{name, description, platform, definition, price}` → 工作流详情（保存草稿）
 - `POST /workflows/{id}/validate` `{definition}` → `{valid, errors:[str]}`（静态校验，不落库）
-- `POST /workflows/{id}/simulate` `{inputs:{account_id?, payment_method_id?, session?}}` → ExecutionDetail
+- `POST /workflows/{id}/simulate` `{inputs:{account_id?, payment_method_id?, session?}, debug?:bool, breakpoints?:[step_id|"*"], observe_ms?:0-10000, hold_at_end?:bool}` → ExecutionDetail
   - 使用当前保存的草稿；`mode="simulate"`；不扣积分；执行器遇到 `payment_submit` 拒绝并停止。
+  - `debug=true`：步骤失败（且未发生付款动作）时转为 `waiting_for_user` 调试暂停，浏览器保持打开；`breakpoints` 中的步骤执行前也会暂停（`"*"` 表示每一步，即单步）。`observe_ms`：每步执行前高亮目标元素并停顿的毫秒数。`hold_at_end`（需 `debug`）：流程走完后保持浏览器打开并转为 `waiting_for_user`，`continue` 带 `from_step` 从该步重跑，不带则以成功结束。
 - `POST /workflows/{id}/publish` → `{id, workflow_id, version, price, status:"published"}`；校验失败 422
 - `POST /workflows/{id}/deactivate` / `POST /workflows/{id}/activate`（仅已有版本可重新启用）
 
@@ -120,6 +121,21 @@
 
 步骤状态：`running` / `succeeded` / `failed` / `skipped` / `waiting` / `submitting` / `declined` / `unknown` / `blocked`（模拟模式拒绝付款）。
 `screenshot` 为文件名，经 `/executions/{id}/screenshots/{name}` 获取。
+
+## 执行调试 [admin]
+
+前缀 `/executions/{id}/debug`。证据保存在 `data/artifacts/{id}/debug/`，已脱敏（输入框值、邮箱、长数字）。
+
+- `GET /report` → `text/markdown` 调试报告（时间线、失败现场、ARIA 页面结构、iframe 清单、条件逐项结果、调试命令）
+- `GET /evidence` → 每步证据数组；`GET /files/{name}` → 证据文件（ARIA 快照等）；`GET /definition` → 本次执行当前使用的定义
+- `POST /save-draft` `{definition?}` → 把定义（默认本次执行当前使用的）保存为编排草稿
+- `GET /state` → `{live, debug, paused_step, breakpoints, steps, report_path}`；`live=true` 表示暂停中、浏览器保持打开
+- 以下仅在 `live=true` 时可用，否则 409：
+  - `POST /snapshot` → 当前页面现场（含 `aria`、`frames`、`events`）
+  - `POST /probe` `{target}` 或 `{condition}` → 条件逐项结果；可见性条件附 `probe:{count, visible, frames_matched?, samples}`
+  - `POST /exec` `{step}` → 在当前页面执行单个步骤（navigate/click/fill/wait_for/assert/branch/screenshot），返回 `{ok, message, screenshot, evidence}`，不写入时间线
+  - `POST /pick` `{ref, role?, name?}` → 按 ARIA 快照里的 ref 推荐定位：`{element, frame, candidates:[{target, probe}]}`（唯一且可见的排在前面）
+  - `POST /continue` `{from_step?, definition?, breakpoints?}` → 继续执行：默认重试暂停的步骤；`definition` 替换步骤（需通过校验），仅调试模式可用
 
 ## 支付资料（当前用户自己的，敏感字段加密保存）
 

@@ -8,6 +8,7 @@ import { WorkflowListPage } from './workflows/WorkflowListPage'
 import { WorkflowEditorPage } from './workflows/WorkflowEditorPage'
 import { ExecutionListPage } from './executions/ExecutionListPage'
 import { ExecutionDetailPage } from './executions/ExecutionDetailPage'
+import { DebugPage } from './executions/debug/DebugPage'
 import { CatalogPage } from './user/CatalogPage'
 import { PointsPage } from './user/PointsPage'
 import { PaymentProfilePage } from './user/PaymentProfilePage'
@@ -29,6 +30,7 @@ const router = createBrowserRouter([
       { path: 'workflows/:id', element: <AdminOnly><WorkflowEditorPage /></AdminOnly> },
       { path: 'executions', element: <ExecutionListPage /> },
       { path: 'executions/:id', element: <ExecutionDetailPage /> },
+      { path: 'executions/:id/debug', element: <AdminOnly><DebugPage /></AdminOnly> },
       { path: 'catalog', element: <CatalogPage /> },
       { path: 'points', element: <PointsPage /> },
       { path: 'payment-profile', element: <PaymentProfilePage /> },

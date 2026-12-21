@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS executions (
     definition TEXT NOT NULL,
     inputs TEXT NOT NULL DEFAULT '{}',
     session_enc TEXT,  -- 加密的平台 Session，仅执行期间保留，结束即清空
+    debug INTEGER NOT NULL DEFAULT 0,  -- 调试模式：失败时暂停并保留浏览器（仅模拟运行）
     status TEXT NOT NULL CHECK(status IN ('queued','running','waiting_for_user','succeeded','failed','payment_unknown','cancelled')),
     payment_status TEXT NOT NULL DEFAULT 'none' CHECK(payment_status IN ('none','submitting','paid','declined','unknown')),
     unbind_status TEXT NOT NULL DEFAULT 'none' CHECK(unbind_status IN ('none','removed','failed')),
@@ -188,3 +189,5 @@ def _migrate(conn: sqlite3.Connection) -> None:
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(executions)")}
     if "session_enc" not in columns:
         conn.execute("ALTER TABLE executions ADD COLUMN session_enc TEXT")
+    if "debug" not in columns:
+        conn.execute("ALTER TABLE executions ADD COLUMN debug INTEGER NOT NULL DEFAULT 0")

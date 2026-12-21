@@ -53,6 +53,27 @@ async def check(page: BrowserPage, cond: dict) -> bool:
     raise ValueError("未知条件")
 
 
+async def explain(page: BrowserPage, cond: dict) -> dict:
+    """逐项计算条件，返回每个子条件的结果；可见性条件附带定位器匹配情况（页面支持 probe 时）。"""
+    node: dict = {"condition": describe_condition(cond)}
+    if "not" in cond:
+        child = await explain(page, cond["not"])
+        node.update(result=not child["result"], children=[child])
+    elif "any" in cond:
+        children = [await explain(page, sub) for sub in cond["any"]]
+        node.update(result=any(c["result"] for c in children), children=children)
+    elif "visible" in cond:
+        node["result"] = await page.is_visible(cond["visible"])
+        probe = getattr(page, "probe", None)
+        if probe:
+            node["probe"] = await probe(cond["visible"])
+    elif "text" in cond:
+        node["result"] = await page.has_text(cond["text"])
+    else:
+        node.update(result=cond.get("url_contains", "") in page.url, url=page.url)
+    return node
+
+
 async def wait_until(page: BrowserPage, cond: dict, timeout_ms: int, interval: float = 0.5) -> bool:
     deadline = time.monotonic() + timeout_ms / 1000
     while True:
@@ -67,7 +88,8 @@ def describe_target(target: dict) -> str:
     for key in ("role", "label", "placeholder", "text", "css"):
         if key in target:
             extra = f" “{target['name']}”" if key == "role" and target.get("name") else ""
-            return f"{key}: {target[key]}{extra}"
+            frame = f"（frame {target['frame']}）" if target.get("frame") else ""
+            return f"{key}: {target[key]}{extra}{frame}"
     return str(target)
 
 

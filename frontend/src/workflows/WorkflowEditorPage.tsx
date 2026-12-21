@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom'
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   api,
   ApiError,
   type Definition,
   type ExecutionInputs,
+  type SimulateOptions,
   type SessionType,
   type Step,
   type StepType,
@@ -88,6 +89,16 @@ export function WorkflowEditorPage() {
   const [busy, setBusy] = useState<null | 'save' | 'validate' | 'simulate' | 'publish'>(null)
   const [validation, setValidation] = useState<{ valid: boolean; errors: string[] } | null>(null)
   const [showSimulate, setShowSimulate] = useState(false)
+  // 调试台“重新调试运行”跳过来：?simulate=1&break=步骤id,…
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [initialBreakpoints] = useState(() => searchParams.get('break') ?? '')
+  const wantSimulate = searchParams.get('simulate') === '1'
+  const formLoaded = !!form
+  useEffect(() => {
+    if (!wantSimulate || !formLoaded) return
+    setShowSimulate(true)
+    setSearchParams({}, { replace: true })
+  }, [wantSimulate, formLoaded, setSearchParams])
   const [showPublish, setShowPublish] = useState(false)
   const [publishErrors, setPublishErrors] = useState<string[] | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -298,15 +309,15 @@ export function WorkflowEditorPage() {
     }
   }
 
-  const onSimulate = async (inputs: ExecutionInputs) => {
+  const onSimulate = async (inputs: ExecutionInputs, options: SimulateOptions) => {
     if (!form) return
     setBusy('simulate')
     try {
       if (dirty && !(await save(true))) return
       const picked = pickInputs(form.definition.inputs, inputs, false)
-      const ex = await api.simulateWorkflow(id, picked)
+      const ex = await api.simulateWorkflow(id, picked, options)
       rememberInputs(form.platform, picked)
-      toast.success('模拟运行已启动，将在付款提交前停止')
+      toast.success('模拟运行已启动，可在执行页查看浏览器实时画面')
       allowNav.current = true
       navigate(`/executions/${ex.id}`)
     } catch (e) {
@@ -632,6 +643,7 @@ export function WorkflowEditorPage() {
 
       {showSimulate && (
         <SimulateModal
+          initialBreakpoints={initialBreakpoints}
           inputs={form.definition.inputs}
           sessionType={form.definition.session_type}
           platform={form.platform}
@@ -690,6 +702,7 @@ export function WorkflowEditorPage() {
 }
 
 function SimulateModal({
+  initialBreakpoints = '',
   inputs,
   sessionType,
   platform,
@@ -698,15 +711,20 @@ function SimulateModal({
   onClose,
   onConfirm,
 }: {
+  initialBreakpoints?: string
   inputs: WorkflowInput[]
   sessionType?: SessionType
   platform: WorkflowSaveBody['platform']
   dirty: boolean
   busy: boolean
   onClose: () => void
-  onConfirm: (v: ExecutionInputs) => void
+  onConfirm: (v: ExecutionInputs, options: SimulateOptions) => void
 }) {
   const [value, setValue] = useState<ExecutionInputs>(() => loadRememberedInputs(platform))
+  const [debug, setDebug] = useState(true)
+  const [breakpoints, setBreakpoints] = useState(initialBreakpoints)
+  const [observeMs, setObserveMs] = useState(1500)
+  const [holdAtEnd, setHoldAtEnd] = useState(true)
   const [prefilled] = useState(() => Object.keys(value).length > 0)
   const ready = inputsReady(inputs, value)
   return (
@@ -719,7 +737,18 @@ function SimulateModal({
           <button className="btn" onClick={onClose} disabled={busy}>
             取消
           </button>
-          <button className="btn primary" onClick={() => onConfirm(value)} disabled={busy || !ready}>
+          <button
+            className="btn primary"
+            onClick={() =>
+              onConfirm(value, {
+                debug,
+                breakpoints: debug ? breakpoints.split(/[,，\s]+/).filter(Boolean) : [],
+                observe_ms: debug ? observeMs : 0,
+                hold_at_end: debug && holdAtEnd,
+              })
+            }
+            disabled={busy || !ready}
+          >
             {busy ? '启动中…' : '开始模拟'}
           </button>
         </>
@@ -731,6 +760,37 @@ function SimulateModal({
         {prefilled && ' 已自动带出上次填写的内容，可直接修改。'}
       </p>
       <InputsPicker inputs={inputs} sessionType={sessionType} platform={platform} value={value} onChange={setValue} />
+      <div className="field">
+        <label className="checkbox">
+          <input type="checkbox" checked={debug} onChange={(e) => setDebug(e.target.checked)} />
+          调试模式：步骤失败时暂停并保持浏览器打开，可探测页面、改步骤后从失败处继续
+        </label>
+      </div>
+      {debug && (
+        <div className="field">
+          <label>观察模式：每步执行前在浏览器里高亮要操作的元素，并停留一会儿，方便跟着看</label>
+          <select value={observeMs} onChange={(e) => setObserveMs(Number(e.target.value))}>
+            <option value={0}>关闭（全速运行）</option>
+            <option value={800}>每步停 0.8 秒</option>
+            <option value={1500}>每步停 1.5 秒</option>
+            <option value={3000}>每步停 3 秒</option>
+          </select>
+        </div>
+      )}
+      {debug && (
+        <div className="field">
+          <label className="checkbox">
+            <input type="checkbox" checked={holdAtEnd} onChange={(e) => setHoldAtEnd(e.target.checked)} />
+            走完后保持浏览器打开（可以继续查看页面，或选一步重新执行）
+          </label>
+        </div>
+      )}
+      {debug && (
+        <div className="field">
+          <label>断点（可选）：在这些步骤执行前暂停，步骤 id 用逗号分隔，* 表示每一步</label>
+          <input className="mono" value={breakpoints} onChange={(e) => setBreakpoints(e.target.value)} placeholder="例如 change-form" />
+        </div>
+      )}
     </Modal>
   )
 }

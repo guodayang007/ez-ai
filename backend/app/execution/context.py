@@ -35,9 +35,12 @@ class Outcome:
 
 @dataclass
 class Control:
-    """执行等待用户时的控制信号（继续 / 取消）。"""
+    """执行等待用户时的控制信号（继续 / 取消），以及调试时的跳转与断点。"""
     event: asyncio.Event = field(default_factory=asyncio.Event)
     cancelled: bool = False
+    # 调试继续：{"step": 步骤 id 或 None（重试当前步）, "steps": 替换后的步骤列表或 None}
+    jump: dict | None = None
+    breakpoints: set[str] = field(default_factory=set)  # 在这些步骤执行前暂停；"*" 表示每一步
 
 
 @dataclass
@@ -56,6 +59,12 @@ class ExecutionContext:
     sensitive_targets: list[dict] = field(default_factory=list)
     payment_status: str = "none"
     last_screenshot: str | None = None
+    debug: bool = False
+    observe_ms: int = 0  # 观察模式：每步执行前停留的毫秒数
+    hold_at_end: bool = False  # 流程走完后保持浏览器打开
+    steps: list[dict] = field(default_factory=list)  # 当前执行的步骤（调试时可被替换）
+    paused_step: str | None = None  # 调试暂停所在的步骤 id
+    lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # 调试接口操作页面时互斥
     progress: Callable[[str, str | None], None] = lambda status, message: None
     _cache: dict[str, dict] = field(default_factory=dict)
 

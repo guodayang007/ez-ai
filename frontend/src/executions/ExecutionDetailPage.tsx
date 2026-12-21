@@ -15,6 +15,8 @@ import {
 } from '../components/tags'
 import { useUser } from '../user/UserContext'
 import { pointsCell } from './ExecutionListPage'
+import { DebugPanel } from './DebugPanel'
+import { LiveBrowser } from './LiveBrowser'
 import { ScreenshotThumb } from './Screenshot'
 
 const POLL_MS = 2000
@@ -48,7 +50,7 @@ function stepNumContent(s: StepStatus, seq: number) {
 export function ExecutionDetailPage() {
   const { id = '' } = useParams()
   const toast = useToast()
-  const { refreshMe } = useUser()
+  const { refreshMe, isAdmin } = useUser()
   const [ex, setEx] = useState<ExecutionDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<null | 'resume' | 'cancel'>(null)
@@ -125,6 +127,8 @@ export function ExecutionDetailPage() {
 
   const canCancel = ex.status === 'queued' || ex.status === 'waiting_for_user'
   const isSim = ex.mode === 'simulate'
+  const debugPaused = ex.debug && ex.status === 'waiting_for_user' && !!ex.message?.match(/^(调试暂停|断点|流程走完)/)
+  const heldAtEnd = debugPaused && !!ex.message?.startsWith('流程走完')
 
   return (
     <>
@@ -148,12 +152,12 @@ export function ExecutionDetailPage() {
         <div className="actions">
           {ex.status === 'waiting_for_user' && (
             <button className="btn primary" onClick={resume} disabled={!!busy}>
-              {busy === 'resume' ? '提交中…' : '我已处理，继续执行'}
+              {busy === 'resume' ? '提交中…' : heldAtEnd ? '结束并关闭浏览器' : debugPaused ? '继续（重试当前步骤）' : '我已处理，继续执行'}
             </button>
           )}
           {canCancel && (
             <button className="btn danger" onClick={() => setConfirmCancel(true)} disabled={!!busy}>
-              取消执行
+              {debugPaused ? '结束调试' : '取消执行'}
             </button>
           )}
         </div>
@@ -170,7 +174,7 @@ export function ExecutionDetailPage() {
       )}
       {ex.status === 'waiting_for_user' && (
         <div className="alert amber">
-          <strong>等待用户处理</strong>
+          <strong>{debugPaused ? '调试暂停（浏览器保持打开）' : '等待用户处理'}</strong>
           {ex.message || '执行已暂停在人工检查点，请在浏览器中完成验证或处理后点击“我已处理，继续执行”。'}
         </div>
       )}
@@ -186,6 +190,8 @@ export function ExecutionDetailPage() {
           请到平台手动删除已保存的银行卡。系统不会回到付款步骤。
         </div>
       )}
+
+      {isAdmin && (active || ex.debug) && <LiveBrowser active={active && ex.status !== 'queued'} />}
 
       <div className="grid cols">
         <div className="card panel">
@@ -290,6 +296,8 @@ export function ExecutionDetailPage() {
           </div>
         </div>
       </div>
+
+      {isAdmin && <DebugPanel ex={ex} />}
 
       <div className="card panel">
         <div className="panel-head">

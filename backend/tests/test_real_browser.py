@@ -41,6 +41,7 @@ CHECKOUT = """<!doctype html><html><head><title>Checkout</title></head><body>
   <button type="button" id="remove">Remove card</button>
 </div>
 <script>
+  console.error('checkout widget warning');
   const result = document.getElementById('result');
   document.getElementById('subscribe').onclick = () => {
     const number = document.getElementById('card').contentDocument.getElementById('number').value;
@@ -151,6 +152,54 @@ def test_real_browser_simulation_stops_before_submit(real_client, site):
     assert done["status"] == "succeeded", json.dumps(done, ensure_ascii=False, indent=1)
     assert done["steps"][-1]["type"] == "payment_submit" and done["steps"][-1]["status"] == "blocked"
     assert client.get("/api/me", headers=USER).status_code == 200
+
+
+def test_real_browser_debug_pause_probe_and_fix(real_client, site):
+    """调试模式：iframe 选择器写错 → 暂停并保留现场 → 证据能看出正确的 iframe → 试定位 → 改定义继续。"""
+    client = real_client
+    account_id, (card_id,) = make_vault(client, headers=ADMIN)
+    broken = definition(site)
+    broken["steps"][3]["target"] = {"label": "Card number", "frame": "iframe[title='Secure payment input frame']"}
+    broken["steps"][3]["timeout_ms"] = 1500
+    wf = client.post("/api/workflows", headers=ADMIN, json={"name": "调试", "platform": "other"}).json()
+    client.put(f"/api/workflows/{wf['id']}", headers=ADMIN, json={
+        "name": "调试", "description": "", "platform": "other", "definition": broken, "price": 10})
+    sim = client.post(f"/api/workflows/{wf['id']}/simulate", headers=ADMIN, json={
+        "inputs": {"account_id": account_id, "payment_method_id": card_id}, "debug": True})
+    execution_id = sim.json()["id"]
+    paused = wait_done(client, execution_id, {"waiting_for_user", "failed", "succeeded"}, timeout=120)
+    assert paused["status"] == "waiting_for_user", json.dumps(paused, ensure_ascii=False, indent=1)
+
+    base = f"/api/executions/{execution_id}/debug"
+    failed = [e for e in client.get(f"{base}/evidence", headers=ADMIN).json() if e["status"] == "failed"][-1]
+    assert failed["checks"]["target"]["probe"]["frames_matched"] == 0
+    assert any(f.get("title") == "Secure card payment input frame" for f in failed["frames"])
+    assert any("checkout widget warning" in e["text"] for e in failed["events"])
+    aria = (Path(config.ARTIFACT_DIR) / execution_id / "debug" / failed["aria_file"]).read_text()
+    assert 'textbox "Card number"' in aria and "me@example.com" not in aria and "«已填写" in aria
+    report = client.get(f"{base}/report", headers=ADMIN).text
+    assert "frames_matched" not in report and "匹配 iframe 0 个" in report
+
+    # 点选 ARIA 快照里的卡号输入框 → 推荐的定位里第一个就是唯一可见的，且带上了正确的 frame
+    ref = next(line.split("[ref=")[1].split("]")[0] for line in aria.splitlines() if 'textbox "Card number"' in line)
+    picked = client.post(f"{base}/pick", headers=ADMIN, json={"ref": ref, "role": "textbox", "name": "Card number"}).json()
+    best = picked["candidates"][0]
+    assert best["probe"]["count"] == 1 and best["probe"]["visible"] == 1
+    assert best["target"]["frame"] == 'iframe[title="Secure card payment input frame"]'
+
+    fixed_target = {"label": "Card number", "frame": "iframe[title*='card payment' i]"}
+    probe = client.post(f"{base}/probe", headers=ADMIN, json={"target": fixed_target}).json()
+    assert probe["result"] is True and probe["probe"]["count"] == 1
+    snap = client.post(f"{base}/snapshot", headers=ADMIN).json()
+    assert "Upgrade your plan" in snap["aria"]
+
+    fixed = definition(site)
+    fixed["steps"][3]["target"] = fixed_target
+    r = client.post(f"{base}/continue", headers=ADMIN, json={"definition": fixed})
+    assert r.status_code == 200, r.text
+    done = wait_done(client, execution_id, timeout=120)
+    assert done["status"] == "succeeded", json.dumps(done, ensure_ascii=False, indent=1)
+    assert done["steps"][-1]["status"] == "blocked"
 
 
 # ---------- Session 注入（用路由模拟 chatgpt.com，不访问真实网站） ----------

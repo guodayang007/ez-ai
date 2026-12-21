@@ -8,7 +8,10 @@ import logging
 import os
 import re
 import sys
+import time
+from collections import deque
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .. import config
 from .page import ElementNotFound
@@ -72,9 +75,163 @@ def _bundle_version(executable: str) -> str:
     return ""
 
 
+def _short_url(url: str) -> str:
+    """去掉查询串与片段（可能带令牌），只保留来源和路径。"""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url[:200]
+    if parts.scheme in ("http", "https"):
+        return f"{parts.scheme}://{parts.netloc}{parts.path}"[:200]
+    return url[:60]
+
+
 class CamoufoxPage:
+    SNAPSHOT_TIMEOUT_MS = 8000
+
     def __init__(self, page):
         self._page = page
+        # 浏览器侧信号（控制台报错、失败请求），调试证据按时间截取
+        self._events: deque[dict] = deque(maxlen=300)
+        page.on("console", self._on_console)
+        page.on("pageerror", lambda err: self._event("pageerror", str(err)))
+        page.on("requestfailed", lambda req: self._event(
+            "requestfailed", f"{req.method} {_short_url(req.url)} {req.failure or ''}".strip()))
+        page.on("response", self._on_response)
+        page.on("framenavigated", lambda frame: frame == page.main_frame and self._event(
+            "navigated", _short_url(frame.url)))
+
+    def _event(self, kind: str, text: str) -> None:
+        self._events.append({"t": time.time(), "kind": kind, "text": text[:400]})
+
+    def _on_console(self, msg) -> None:
+        if msg.type in ("error", "warning"):
+            self._event(f"console.{msg.type}", msg.text)
+
+    def _on_response(self, response) -> None:
+        if response.status >= 400:
+            self._event("http", f"{response.status} {response.request.method} {_short_url(response.url)}")
+
+    def events_since(self, since: float) -> list[dict]:
+        return [e for e in self._events if e["t"] >= since]
+
+    async def title(self) -> str:
+        try:
+            return await self._page.title()
+        except Exception:
+            return ""
+
+    async def snapshot(self) -> dict:
+        """页面结构快照：ARIA 树（iframe 内容内联，ref 以 f<n> 开头）与 iframe 清单。"""
+        data: dict = {"url": self._page.url, "title": await self.title()}
+        try:
+            data["aria"] = await self._page.aria_snapshot(mode="ai", timeout=self.SNAPSHOT_TIMEOUT_MS)
+        except Exception as exc:
+            data["aria_error"] = f"{type(exc).__name__}: {str(exc)[:200]}"
+        frames = []
+        for index, frame in enumerate(self._page.frames):
+            if frame == self._page.main_frame:
+                continue
+            info = {"index": index, "url": _short_url(frame.url), "name": frame.name or None,
+                    "parent": self._page.frames.index(frame.parent_frame) if frame.parent_frame in self._page.frames else None}
+            try:
+                element = await frame.frame_element()
+                for attr in ("title", "id", "name"):
+                    value = await element.get_attribute(attr)
+                    if value:
+                        info[attr] = value
+                info["visible"] = await element.is_visible()
+            except Exception:
+                info["visible"] = None
+            frames.append(info)
+        data["frames"] = frames
+        return data
+
+    async def suggest(self, ref: str, role: str | None = None, name: str | None = None) -> dict:
+        """按 ARIA 快照里的 ref 找到元素，给出几种候选定位（附带每种定位在当前页面上的匹配情况）。"""
+        handle = await self._page.locator(f"aria-ref={ref}").element_handle(timeout=3000)
+        frame = await handle.owner_frame()
+        frame_selector = None
+        if frame and frame != self._page.main_frame:
+            if frame.parent_frame and frame.parent_frame != self._page.main_frame:
+                return {"error": "元素在多层嵌套的 iframe 里，暂不支持定位", "candidates": []}
+            element = await frame.frame_element()
+            for attr in ("title", "name", "id"):
+                value = await element.get_attribute(attr)
+                if value:
+                    frame_selector = f"iframe#{value}" if attr == "id" and re.fullmatch(r"[A-Za-z][\w-]*", value) \
+                        else f'iframe[{attr}="{value}"]'
+                    break
+            if not frame_selector:
+                src = _short_url(await element.get_attribute("src") or "")
+                frame_selector = f'iframe[src*="{src.split("://", 1)[-1]}"]' if src else "iframe"
+        info = await handle.evaluate("""e => ({
+            tag: e.tagName.toLowerCase(), id: e.id || null, nameAttr: e.getAttribute('name'),
+            testid: e.getAttribute('data-testid'), aria: e.getAttribute('aria-label'),
+            placeholder: e.getAttribute('placeholder'),
+            label: (e.labels && e.labels[0] && e.labels[0].innerText.trim()) || null,
+            text: (e.innerText || '').trim().slice(0, 60) || null})""")
+        candidates: list[dict] = []
+        if role:
+            candidates.append({"role": role, **({"name": name} if name else {})})
+        if info.get("label") or info.get("aria"):
+            candidates.append({"label": info.get("label") or info["aria"]})
+        if info.get("placeholder"):
+            candidates.append({"placeholder": info["placeholder"]})
+        if info.get("text") and info["tag"] not in ("input", "textarea", "select") and "\n" not in info["text"]:
+            candidates.append({"text": info["text"]})
+        if info.get("testid"):
+            candidates.append({"css": f'[data-testid="{info["testid"]}"]'})
+        if info.get("id") and re.fullmatch(r"[A-Za-z][\w-]*", info["id"]):
+            candidates.append({"css": f"#{info['id']}"})
+        if info.get("nameAttr"):
+            candidates.append({"css": f'{info["tag"]}[name="{info["nameAttr"]}"]'})
+        results = []
+        for target in candidates:
+            if frame_selector:
+                target = {**target, "frame": frame_selector}
+            results.append({"target": target, "probe": await self.probe(target)})
+        # 唯一且可见的排在前面
+        results.sort(key=lambda r: (r["probe"].get("count") != 1, not r["probe"].get("visible")))
+        return {"element": {k: v for k, v in info.items() if v}, "frame": frame_selector, "candidates": results}
+
+    async def highlight(self, target: dict) -> None:
+        """在页面上高亮元素（观察模式用），找不到元素时忽略。"""
+        try:
+            await _locator(self._page, target).first.highlight()
+        except Exception:
+            pass
+
+    async def probe(self, target: dict) -> dict:
+        """定位器在当前页面上的匹配情况：数量、可见数量与前几个元素的摘要。"""
+        result: dict = {}
+        try:
+            if target.get("frame"):
+                result["frames_matched"] = await self._page.locator(target["frame"]).count()
+                if not result["frames_matched"]:
+                    return {**result, "count": 0, "visible": 0, "samples": []}
+            locator = _locator(self._page, target)
+            count = await locator.count()
+            samples, visible = [], 0
+            for i in range(min(count, 20)):
+                item = locator.nth(i)
+                shown = await item.is_visible()
+                visible += shown
+                if len(samples) < 5:
+                    sample = {"visible": shown}
+                    try:
+                        sample.update(await item.evaluate(
+                            """e => ({tag: e.tagName.toLowerCase(), role: e.getAttribute('role') || undefined,
+                                      text: (e.innerText || e.getAttribute('aria-label') || e.getAttribute('placeholder')
+                                             || '').trim().slice(0, 80) || undefined,
+                                      disabled: e.disabled || e.getAttribute('aria-disabled') === 'true' || undefined})""",
+                            timeout=1000))
+                    except Exception:
+                        pass
+                    samples.append(sample)
+            return {**result, "count": count, "visible": visible, "samples": samples}
+        except Exception as exc:
+            return {**result, "error": f"{type(exc).__name__}: {str(exc)[:200]}"}
 
     @property
     def url(self) -> str:
@@ -195,7 +352,7 @@ class CamoufoxProvider:
     async def open(self, profile_key: str, session: SessionSpec | None = None) -> CamoufoxSession:
         from camoufox.async_api import AsyncCamoufox
 
-        # 不允许 camoufox 库在找不到浏览器时自动下载（约 1.3GB），只用项目 runtime/camoufox 内已有的安装
+        # 不允许 camoufox 库在找不到浏览器时自动下载（约 1.3GB），只用 EZ_AI_CAMOUFOX_DIR 内已有的安装
         ok, reason = self.available()
         if not ok:
             raise RuntimeError(reason)
